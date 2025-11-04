@@ -3,21 +3,161 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reconhecimento de Objetos - TensorFlow.js</title>
-  <link rel="stylesheet" href="style.css">
+  <title>Reconhecimento de Objetos IA</title>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      background: radial-gradient(circle at center, #0f2027, #203a43, #2c5364);
+      color: #00fff7;
+      font-family: 'Orbitron', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    h1 {
+      margin-bottom: 20px;
+      letter-spacing: 2px;
+      text-shadow: 0 0 10px #00fff7;
+      animation: pulse 2s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { text-shadow: 0 0 10px #00fff7; }
+      to { text-shadow: 0 0 30px #00fff7; }
+    }
+
+    #container {
+      position: relative;
+      border: 2px solid #00fff7;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 0 25px rgba(0,255,247,0.3);
+    }
+
+    video, canvas {
+      display: block;
+      width: 400px;
+      height: 300px;
+    }
+
+    #status {
+      margin-top: 15px;
+      color: #00fff7;
+      font-size: 16px;
+    }
+
+    #control-panel {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      background: transparent;
+      border: 1px solid #00fff7;
+      color: #00fff7;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: 'Orbitron', sans-serif;
+      transition: all 0.3s;
+    }
+
+    button:hover {
+      background: #00fff7;
+      color: #0f2027;
+      box-shadow: 0 0 15px #00fff7;
+    }
+  </style>
 </head>
 <body>
-  <h1>🔍 Reconhecimento de Objetos</h1>
-
-  <div id="camera-container">
+  <h1>🔍 Reconhecimento de Objetos IA</h1>
+  <div id="container">
     <video id="video" autoplay playsinline></video>
     <canvas id="canvas"></canvas>
   </div>
+  <div id="status">Carregando modelo...</div>
 
-  <p id="status">Carregando modelo...</p>
+  <div id="control-panel">
+    <button id="start">Iniciar</button>
+    <button id="stop">Parar</button>
+  </div>
 
-  <script src="script.js"></script>
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('start');
+    const stopBtn = document.getElementById('stop');
+
+    let model, stream, running = false;
+
+    async function setupCamera() {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = stream;
+      return new Promise(resolve => {
+        video.onloadedmetadata = () => resolve(video);
+      });
+    }
+
+    async function detectFrame() {
+      if (!running) return;
+      const predictions = await model.detect(video);
+      draw(predictions);
+      requestAnimationFrame(detectFrame);
+    }
+
+    function draw(predictions) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.lineWidth = 2;
+      ctx.font = "14px Orbitron";
+      ctx.textBaseline = "top";
+
+      predictions.forEach(p => {
+        const [x, y, width, height] = p.bbox;
+        ctx.strokeStyle = "#00fff7";
+        ctx.fillStyle = "#00fff7";
+        ctx.strokeRect(x, y, width, height);
+        ctx.fillText(`${p.class} (${(p.score * 100).toFixed(1)}%)`, x + 4, y + 4);
+      });
+    }
+
+    async function startDetection() {
+      if (running) return;
+      running = true;
+      statusEl.textContent = "🔹 Iniciando câmera...";
+      await setupCamera();
+      video.play();
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      statusEl.textContent = "🔹 Carregando modelo COCO-SSD...";
+      model = await cocoSsd.load();
+      statusEl.textContent = "✅ Detectando objetos...";
+      detectFrame();
+    }
+
+    function stopDetection() {
+      running = false;
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      statusEl.textContent = "⛔ Câmera parada.";
+    }
+
+    startBtn.addEventListener('click', startDetection);
+    stopBtn.addEventListener('click', stopDetection);
+  </script>
 </body>
 </html>
